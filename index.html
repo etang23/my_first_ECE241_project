@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LoRa Live Telemetry Tracker</title>
 
-  <!-- Leaflet 1.9.4 CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 
   <style>
@@ -39,16 +38,13 @@
       font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;
       color: #9ca3af; margin-bottom: 6px; border-bottom: 1px solid #333; padding-bottom: 4px;
     }
-    .hud-grid {
-      display: grid; grid-template-columns: 95px 1fr; gap: 2px 8px;
-    }
+    .hud-grid { display: grid; grid-template-columns: 95px 1fr; gap: 2px 8px; }
     .hud-label { color: #93c5fd; font-weight: 600; }
     .hud-raw {
       margin-top: 8px; padding: 6px 8px; background: #111; border: 1px solid #2d2d2d;
       border-radius: 6px; font-family: ui-monospace, SFMono-Regular, monospace;
       font-size: 11px; color: #86efac; word-break: break-all;
     }
-
     .heading-arrow {
       width: 28px; height: 28px;
       display: flex; align-items: center; justify-content: center;
@@ -88,17 +84,17 @@
     <div class="hud-raw" id="raw">Waiting for TEL packet...</div>
   </div>
 
-  <!-- Leaflet 1.9.4 JS -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
   <script>
-    // 1. Initialize Leaflet map
+    // Initialize interactive Leaflet map and OpenStreetMap tiles
     const map = L.map('map').setView([42.39, -72.52], 15);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap contributors'
     }).addTo(map);
 
+    // Custom arrow marker that rotates with IMU yaw
     const arrowIcon = L.divIcon({
       className: '',
       html: `<div class="heading-arrow" id="arrowSvg">
@@ -139,7 +135,8 @@
       }
     }
 
-    // 2. Parse: TEL <seq> <yaw> <pitch> <roll> <acc> <lat> <lon> <alt> <sats> <fix>
+    // Parse incoming "TEL <seq> <yaw> <pitch> <roll> <acc> <lat> <lon> <alt> <sats> <fix>"
+    // and update the HUD, marker position, arrow rotation, and trail
     function handleLine(line) {
       const idx = line.indexOf('TEL ');
       if (idx === -1) return;
@@ -159,7 +156,6 @@
       const sats  = parseInt(parts[9], 10);
       const fix   = parseInt(parts[10], 10);
 
-      // Update HUD
       document.getElementById('seq').textContent   = `#${seq}`;
       document.getElementById('yaw').textContent   = `${yaw.toFixed(1)}°`;
       document.getElementById('pitch').textContent = `${pitch.toFixed(1)}°`;
@@ -180,9 +176,11 @@
           marker.setLatLng([lat, lon]);
         }
 
+        // Rotate arrow to match compass heading
         const arrowEl = document.getElementById('arrowSvg');
         if (arrowEl) arrowEl.style.transform = `rotate(${yaw}deg)`;
 
+        // Append point to the breadcrumb trail and keep the map centered
         trailCoords.push([lat, lon]);
         trail.setLatLngs(trailCoords);
 
@@ -198,7 +196,7 @@
       }
     }
 
-    // 3. Web Serial API connection
+    // Connect to the Heltec over USB via Web Serial API and stream incoming lines
     let port, reader;
     document.getElementById('connectBtn').addEventListener('click', async () => {
       if (!('serial' in navigator)) {
@@ -230,29 +228,30 @@
       }
     });
 
+    // Clear the drawn path from the map
     document.getElementById('clearBtn').addEventListener('click', () => {
       trailCoords.length = 0;
       trail.setLatLngs([]);
     });
 
-    // Simulate random movement
+    // Generate a random TEL packet on click to test map movement without hardware
     let simSeq = 1;
     let simLat = 42390000;
     let simLon = -72520000;
     let simAlt = 85;
 
     document.getElementById('simBtn').addEventListener('click', () => {
-      const simYaw = Math.floor(Math.random() * 3600); // random 0.0° - 359.9°
+      const simYaw = Math.floor(Math.random() * 3600);
       const rad = ((simYaw / 10.0) * Math.PI) / 180.0;
-      const step = 150 + Math.floor(Math.random() * 300); // random step size
+      const step = 150 + Math.floor(Math.random() * 300);
 
       simLat += Math.round(step * Math.cos(rad));
       simLon += Math.round(step * Math.sin(rad));
-      simAlt += Math.floor(Math.random() * 5) - 2; // -2m to +2m
+      simAlt += Math.floor(Math.random() * 5) - 2;
 
-      const simPitch = Math.floor(Math.random() * 201) - 100; // -10.0° to +10.0°
-      const simRoll  = Math.floor(Math.random() * 201) - 100; // -10.0° to +10.0°
-      const simSats  = 6 + Math.floor(Math.random() * 6);     // 6 to 11 sats
+      const simPitch = Math.floor(Math.random() * 201) - 100;
+      const simRoll  = Math.floor(Math.random() * 201) - 100;
+      const simSats  = 6 + Math.floor(Math.random() * 6);
 
       handleLine(`TEL ${simSeq++} ${simYaw} ${simPitch} ${simRoll} 3 ${simLat} ${simLon} ${simAlt} ${simSats} 1`);
     });
